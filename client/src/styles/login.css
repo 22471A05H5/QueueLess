@@ -1,0 +1,20 @@
+.login-page {
+  min-height: calc(100vh - 73px);
+  display: grid;
+  place-items: start center;
+  padding: 52px 20px 72px;
+  background:
+    radial-gradient(ellipse at 50% 0, #e0ecff 0, transparent 45%),
+    #f7f9fc;
+}
+
+@media (max-width: 480px) {
+  .login-page {
+    min-height: calc(100vh - 65px);
+    padding: 30px 14px 48px;
+  }
+
+  .login-page .form-card {
+    padding: 26px 21px;
+  }
+}
