@@ -1,0 +1,14 @@
+{
+  "name": "queueless-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "QueueLess Express API server",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "check": "node --check index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
