@@ -47,4 +47,4 @@ client/   React application powered by Vite
 server/   Express API server
 ```
 
-This is the initial project setup. Registration, login, authentication, database connections, and clinic queue features have not been implemented.
+The client includes a home page, customer registration form, and login form with client-side validation. Submitting a valid form displays “Backend not connected yet”; no credentials are sent or stored. Authentication, role selection, dashboards, database connections, and clinic queue functionality are not implemented.

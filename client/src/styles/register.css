@@ -1,0 +1,26 @@
+.register-page {
+  min-height: calc(100vh - 73px);
+  display: grid;
+  place-items: start center;
+  padding: 52px 20px 72px;
+  background:
+    radial-gradient(ellipse at 50% 0, #e0ecff 0, transparent 45%),
+    #f7f9fc;
+}
+
+@media (max-width: 700px) {
+  .register-page {
+    padding-top: 40px;
+  }
+}
+
+@media (max-width: 480px) {
+  .register-page {
+    min-height: calc(100vh - 65px);
+    padding: 26px 14px 44px;
+  }
+
+  .register-page .form-card {
+    padding: 24px 20px;
+  }
+}
