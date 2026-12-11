@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import "../styles/login.css";
+import { useAuth } from "../auth/AuthContext.jsx";
+import { apiRequest } from "../utils/api.js";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -8,13 +10,25 @@ function Login() {
   const [values, setValues] = useState({ email: "", password: "" });
   const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [message, setMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { user, login } = useAuth();
+  const navigate = useNavigate();
+
+  if (user) {
+    return (
+      <Navigate
+        to={user.role === "admin" ? "/admin" : "/dashboard"}
+        replace
+      />
+    );
+  }
 
   function updateField(event) {
     const { name, value } = event.target;
     setValues((current) => ({ ...current, [name]: value }));
     setErrors((current) => ({ ...current, [name]: "" }));
-    setSubmitted(false);
+    setMessage("");
   }
 
   function handleSubmit(event) {
@@ -32,7 +46,20 @@ function Login() {
     }
 
     setErrors(nextErrors);
-    setSubmitted(Object.keys(nextErrors).length === 0);
+    setMessage("");
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setIsSubmitting(true);
+    apiRequest("/auth/login", { method: "POST", body: values })
+      .then((data) => {
+        login(data);
+        navigate(data.user.role === "admin" ? "/admin" : "/dashboard");
+      })
+      .catch((error) => {
+        setErrors(error.fieldErrors || {});
+        setMessage(error.message);
+      })
+      .finally(() => setIsSubmitting(false));
   }
 
   return (
@@ -97,14 +124,18 @@ function Login() {
             )}
           </div>
 
-          <button className="button button-primary button-full" type="submit">
-            Login
+          <button
+            className="button button-primary button-full"
+            disabled={isSubmitting}
+            type="submit"
+          >
+            {isSubmitting ? "Logging in..." : "Login"}
           </button>
         </form>
 
-        {submitted && (
-          <p className="submit-message" role="status">
-            Backend not connected yet
+        {message && (
+          <p className="submit-message" role="alert">
+            {message}
           </p>
         )}
         <p className="form-footer">

@@ -6,9 +6,14 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "check": "node --check index.js"
+    "check": "node --check index.js && node --check models/User.js && node --check middleware/auth.js && node --check routes/auth.js && node --check routes/dashboard.js && node --check utils/authValidation.js",
+    "test": "node --test"
   },
   "dependencies": {
-    "express": "^4.21.2"
+    "bcrypt": "^6.0.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.9.5"
   }
 }

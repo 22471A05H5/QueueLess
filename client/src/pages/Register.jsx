@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import "../styles/register.css";
+import { apiRequest } from "../utils/api.js";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -13,12 +14,15 @@ function Register() {
   });
   const [errors, setErrors] = useState({});
   const [submitted, setSubmitted] = useState(false);
+  const [message, setMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   function updateField(event) {
     const { name, value } = event.target;
     setValues((current) => ({ ...current, [name]: value }));
     setErrors((current) => ({ ...current, [name]: "" }));
     setSubmitted(false);
+    setMessage("");
   }
 
   function handleSubmit(event) {
@@ -48,7 +52,28 @@ function Register() {
     }
 
     setErrors(nextErrors);
-    setSubmitted(Object.keys(nextErrors).length === 0);
+    setSubmitted(false);
+    setMessage("");
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setIsSubmitting(true);
+    apiRequest("/auth/register", {
+      method: "POST",
+      body: {
+        name: values.name,
+        email: values.email,
+        password: values.password,
+      },
+    })
+      .then((data) => {
+        setMessage(data.message);
+        setSubmitted(true);
+      })
+      .catch((error) => {
+        setErrors(error.fieldErrors || {});
+        setMessage(error.message);
+      })
+      .finally(() => setIsSubmitting(false));
   }
 
   return (
@@ -153,14 +178,23 @@ function Register() {
             )}
           </div>
 
-          <button className="button button-primary button-full" type="submit">
-            Create Account
+          <button
+            className="button button-primary button-full"
+            disabled={isSubmitting}
+            type="submit"
+          >
+            {isSubmitting ? "Creating account..." : "Create Account"}
           </button>
         </form>
 
         {submitted && (
           <p className="submit-message" role="status">
-            Backend not connected yet
+            {message}
+          </p>
+        )}
+        {!submitted && message && (
+          <p className="submit-message" role="alert">
+            {message}
           </p>
         )}
         <p className="form-footer">
