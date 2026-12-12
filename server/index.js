@@ -8,6 +8,8 @@ const mongoose = require("mongoose");
 const authRoutes = require("./routes/auth");
 const dashboardRoutes = require("./routes/dashboard");
 const serviceRoutes = require("./routes/services");
+const tokenRoutes = require("./routes/tokens");
+const { migrateTokenNumbers } = require("./utils/tokenMigration");
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -21,6 +23,7 @@ app.get("/api/health", (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/services", serviceRoutes);
+app.use("/api/tokens", tokenRoutes);
 
 app.use((error, req, res, next) => {
   if (error.type === "entity.parse.failed") {
@@ -37,6 +40,7 @@ async function startServer() {
   }
 
   await mongoose.connect(process.env.MONGODB_URI);
+  await migrateTokenNumbers(mongoose.connection.db);
   app.listen(port, () => {
     console.log(`QueueLess server listening on port ${port}`);
   });

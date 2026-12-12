@@ -5,6 +5,8 @@ import { apiRequest } from "../utils/api.js";
 function AdminDashboard() {
   const { token } = useAuth();
   const [services, setServices] = useState([]);
+  const [queues, setQueues] = useState({});
+  const [queueErrors, setQueueErrors] = useState({});
   const [values, setValues] = useState({
     serviceName: "",
     location: "",
@@ -17,6 +19,13 @@ function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [processingServiceId, setProcessingServiceId] = useState(null);
+  const [processingQueueId, setProcessingQueueId] = useState(null);
+
+  async function loadQueue(serviceId) {
+    const data = await apiRequest(`/services/${serviceId}/queue`, { token });
+    setQueues((current) => ({ ...current, [serviceId]: data }));
+    setQueueErrors((current) => ({ ...current, [serviceId]: "" }));
+  }
 
   async function loadServices() {
     setLoading(true);
@@ -25,6 +34,18 @@ function AdminDashboard() {
     try {
       const data = await apiRequest("/services", { token });
       setServices(data.services);
+      const queueResults = await Promise.all(
+        data.services.map(async (service) => {
+          try {
+            const queue = await apiRequest(`/services/${service._id}/queue`, { token });
+            return { serviceId: service._id, queue, error: "" };
+          } catch (error) {
+            return { serviceId: service._id, error: error.message };
+          }
+        }),
+      );
+      setQueues(Object.fromEntries(queueResults.filter((item) => item.queue).map(({ serviceId, queue }) => [serviceId, queue])));
+      setQueueErrors(Object.fromEntries(queueResults.filter((item) => item.error).map(({ serviceId, error }) => [serviceId, error])));
     } catch (error) {
       setApiError(error.message);
     } finally {
@@ -35,6 +56,16 @@ function AdminDashboard() {
   useEffect(() => {
     loadServices();
   }, [token]);
+
+  useEffect(() => {
+    if (services.length === 0) return undefined;
+    const intervalId = window.setInterval(() => {
+      services.forEach((service) => {
+        loadQueue(service._id).catch(() => {});
+      });
+    }, 5000);
+    return () => window.clearInterval(intervalId);
+  }, [services, token]);
 
   function updateField(event) {
     const { name, value } = event.target;
@@ -107,6 +138,30 @@ function AdminDashboard() {
       setApiError(error.message);
     } finally {
       setProcessingServiceId(null);
+    }
+  }
+
+  async function runQueueAction(service, action, tokenId) {
+    setApiError("");
+    setNotice("");
+    setProcessingQueueId(service._id);
+    try {
+      const result = await apiRequest(`/services/${service._id}/queue/actions`, {
+        method: "POST",
+        body: { action, tokenId },
+        token,
+      });
+      setNotice(result.message);
+      await loadQueue(service._id);
+    } catch (error) {
+      setApiError(error.message);
+      try {
+        await loadQueue(service._id);
+      } catch {
+        // Keep the original action error visible.
+      }
+    } finally {
+      setProcessingQueueId(null);
     }
   }
 
@@ -224,6 +279,64 @@ function AdminDashboard() {
             </table>
           </div>
         )}
+
+        <h2>Live queues</h2>
+        <div className="admin-queue-list">
+          {services.length === 0 ? (
+            <p className="queue-empty">Add a service to begin managing its queue.</p>
+          ) : services.map((service) => {
+            const queue = queues[service._id];
+            const tokens = queue?.tokens || [];
+            const busy = processingQueueId === service._id;
+            const active = tokens.some((item) => ["Called", "In Consultation"].includes(item.status));
+            return (
+              <section className="admin-queue-card" key={service._id}>
+                <header className="queue-card-header">
+                  <div>
+                    <h3>{service.serviceName}</h3>
+                    <p>{service.location}</p>
+                  </div>
+                  <button
+                    className="button button-primary"
+                    disabled={busy || active || !tokens.some((item) => item.status === "Waiting")}
+                    onClick={() => runQueueAction(service, "call-next")}
+                    type="button"
+                  >
+                    Call Next Patient
+                  </button>
+                </header>
+                {!queue && queueErrors[service._id] ? (
+                  <p className="queue-delay-note" role="status">Live queue is unavailable. Restart the QueueLess backend if it was updated recently.</p>
+                ) : !queue ? <p role="status">Loading queue...</p> : tokens.length === 0 ? (
+                  <p className="queue-empty">No tokens issued today.</p>
+                ) : (
+                  <div className="queue-token-list">
+                    {tokens.map((item) => (
+                      <article className="queue-token-row" key={item.id}>
+                        <strong>{item.tokenNumber}</strong>
+                        <span className={`queue-status status-${item.status.toLowerCase().replaceAll(" ", "-")}`}>
+                          {item.status}
+                        </span>
+                        <div className="queue-token-actions">
+                          {item.status === "Called" && <>
+                            <button className="button button-primary" disabled={busy} onClick={() => runQueueAction(service, "start", item.id)} type="button">Start Consultation</button>
+                            <button className="button button-secondary" disabled={busy} onClick={() => runQueueAction(service, "skip", item.id)} type="button">Skip Patient</button>
+                          </>}
+                          {item.status === "In Consultation" && (
+                            <button className="button button-primary" disabled={busy} onClick={() => runQueueAction(service, "complete", item.id)} type="button">Complete Consultation</button>
+                          )}
+                          {item.status === "Skipped" && (
+                            <button className="button button-secondary" disabled={busy || active} onClick={() => runQueueAction(service, "recall", item.id)} type="button">Recall Patient</button>
+                          )}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
       </section>
     </main>
   );
