@@ -23,14 +23,24 @@ function AdminDashboard() {
         );
         if (!isCurrent) return;
 
+        const serviceSummaries = services.map((service, index) => {
+          const tokens = queues[index].tokens || [];
+          return {
+            id: service._id,
+            name: service.serviceName,
+            location: service.location,
+            status: service.status,
+            waiting: tokens.filter((item) => item.status === "Waiting").length,
+            inService: tokens.filter((item) => item.status === "In Consultation").length,
+          };
+        });
         const tokens = queues.flatMap((queue) => queue.tokens || []);
         setSummary({
           totalServices: services.length,
           activeServices: services.filter((service) => service.status === "Active").length,
           waitingTokens: tokens.filter((item) => item.status === "Waiting").length,
-          currentlyServing: tokens.filter((item) =>
-            ["Called", "In Consultation"].includes(item.status),
-          ).length,
+          currentlyServing: tokens.filter((item) => item.status === "In Consultation").length,
+          services: serviceSummaries,
         });
       } catch (loadError) {
         if (isCurrent) setError(loadError.message);
@@ -73,6 +83,40 @@ function AdminDashboard() {
             </article>
           ))}
         </div>
+      )}
+      {!loading && !error && (
+        <section className="service-overview" aria-labelledby="service-overview-heading">
+          <h2 id="service-overview-heading">Service-wise overview</h2>
+          {summary.services.length === 0 ? (
+            <p className="queue-empty">No services have been added.</p>
+          ) : (
+            <div className="service-overview-grid">
+              {summary.services.map((service) => (
+                <article className="service-overview-card" key={service.id}>
+                  <div className="service-overview-heading">
+                    <div>
+                      <h3>{service.name}</h3>
+                      <p>{service.location}</p>
+                    </div>
+                    <span className={`service-status-badge service-status-${service.status.toLowerCase()}`}>
+                      {service.status}
+                    </span>
+                  </div>
+                  <div className="service-overview-metrics">
+                    <div>
+                      <span>Waiting</span>
+                      <strong>{service.waiting}</strong>
+                    </div>
+                    <div>
+                      <span>Currently serving</span>
+                      <strong>{service.inService}</strong>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </section>
   );

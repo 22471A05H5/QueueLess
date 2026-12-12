@@ -79,6 +79,7 @@ function AdminQueues() {
 
   const tokens = queue?.tokens || [];
   const active = tokens.some((item) => ["Called", "In Consultation"].includes(item.status));
+  const displayStatus = (status) => status === "In Consultation" ? "In Service" : status;
 
   return (
     <section className="dashboard-card admin-dashboard">
@@ -109,7 +110,7 @@ function AdminQueues() {
             onClick={() => runQueueAction("call-next")}
             type="button"
           >
-            Call Next Patient
+            Call Next
           </button>
         </div>
       </div>
@@ -142,19 +143,19 @@ function AdminQueues() {
                     <tr key={item.id}>
                       <td><strong>{item.tokenNumber}</strong></td>
                       <td>
-                        <span className={`queue-status status-${item.status.toLowerCase().replaceAll(" ", "-")}`}>
-                          {item.status}
+                        <span className={`queue-status status-${displayStatus(item.status).toLowerCase().replaceAll(" ", "-")}`}>
+                          {displayStatus(item.status)}
                         </span>
                       </td>
                       <td className="service-actions">
                         {item.status === "Called" && (
                           <>
-                            <button className="button button-primary" disabled={processing} onClick={() => runQueueAction("start", item.id)} type="button">Start Consultation</button>
+                            <button className="button button-primary" disabled={processing} onClick={() => runQueueAction("start", item.id)} type="button">Start Service</button>
                             <button className="button button-secondary" disabled={processing} onClick={() => runQueueAction("skip", item.id)} type="button">Skip Patient</button>
                           </>
                         )}
                         {item.status === "In Consultation" && (
-                          <button className="button button-primary" disabled={processing} onClick={() => runQueueAction("complete", item.id)} type="button">Complete Consultation</button>
+                          <button className="button button-primary" disabled={processing} onClick={() => runQueueAction("complete", item.id)} type="button">Complete Service</button>
                         )}
                         {item.status === "Skipped" && (
                           <button className="button button-secondary" disabled={processing || active} onClick={() => runQueueAction("recall", item.id)} type="button">Recall Patient</button>
