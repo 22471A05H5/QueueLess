@@ -202,7 +202,8 @@ h3 {
   font-weight: 600;
 }
 
-.form-field input {
+.form-field input,
+.form-field select {
   width: 100%;
   min-height: 46px;
   padding: 10px 12px;
@@ -213,12 +214,14 @@ h3 {
   outline: none;
 }
 
-.form-field input:focus {
+.form-field input:focus,
+.form-field select:focus {
   border-color: var(--blue);
   box-shadow: 0 0 0 3px rgb(37 99 235 / 13%);
 }
 
-.form-field input[aria-invalid="true"] {
+.form-field input[aria-invalid="true"],
+.form-field select[aria-invalid="true"] {
   border-color: #dc2626;
 }
 
@@ -304,6 +307,126 @@ h3 {
 .dashboard-card > p:last-child {
   color: var(--muted);
   line-height: 1.65;
+}
+
+.customer-dashboard h2 {
+  margin: 32px 0 18px;
+  font-size: 1.35rem;
+}
+
+.service-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px;
+}
+
+.service-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.service-card h3,
+.service-card p {
+  margin: 0;
+}
+
+.service-card p {
+  color: var(--muted);
+}
+
+.service-card .button {
+  margin-top: auto;
+}
+
+.service-card .button:disabled {
+  cursor: not-allowed;
+}
+
+.service-coming-soon {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.admin-dashboard h2 {
+  margin: 34px 0 16px;
+}
+
+.service-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  align-items: end;
+  gap: 12px 18px;
+  margin-top: 24px;
+}
+
+.service-form .form-field {
+  margin: 0;
+}
+
+.service-form-actions,
+.service-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.service-form-actions {
+  grid-column: 1 / -1;
+}
+
+.service-form-actions .button,
+.service-actions .button {
+  min-height: 38px;
+  padding: 0 13px;
+  font-size: 0.88rem;
+}
+
+.service-table-wrap {
+  overflow-x: auto;
+}
+
+.service-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.service-table th,
+.service-table td {
+  padding: 13px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.service-table th {
+  color: #475569;
+  font-size: 0.85rem;
+}
+
+.service-error,
+.service-notice {
+  margin: 16px 0 0;
+  padding: 11px 12px;
+  border-radius: 8px;
+}
+
+.service-error {
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.service-notice {
+  color: #155e35;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
 }
 
 @media (max-width: 700px) {
