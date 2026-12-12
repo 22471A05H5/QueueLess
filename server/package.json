@@ -6,7 +6,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "check": "node --check index.js && node --check models/User.js && node --check middleware/auth.js && node --check routes/auth.js && node --check routes/dashboard.js && node --check utils/authValidation.js",
+    "check": "node --check index.js && node --check models/User.js && node --check models/Service.js && node --check models/QueueToken.js && node --check models/QueueCounter.js && node --check middleware/auth.js && node --check routes/auth.js && node --check routes/dashboard.js && node --check routes/services.js && node --check routes/tokens.js && node --check controllers/queue.js && node --check controllers/tokens.js && node --check utils/authValidation.js && node --check utils/tokenMigration.js",
     "test": "node --test"
   },
   "dependencies": {

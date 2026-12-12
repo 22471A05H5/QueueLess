@@ -7,9 +7,17 @@ const {
   updateService,
   toggleServiceStatus,
 } = require("../controllers/services");
+const {
+  createToken,
+  getQueue,
+  performQueueAction,
+} = require("../controllers/queue");
 
 const router = express.Router();
 router.get("/active", requireAuth, listActiveServices);
+router.get("/:serviceId/queue", requireAuth, getQueue);
+router.post("/:serviceId/tokens", requireAuth, createToken);
+router.post("/:serviceId/queue/actions", requireAuth, requireAdmin, performQueueAction);
 router.get("/", requireAuth, requireAdmin, listServices);
 router.post("/", requireAuth, requireAdmin, createService);
 router.put("/:id", requireAuth, requireAdmin, updateService);

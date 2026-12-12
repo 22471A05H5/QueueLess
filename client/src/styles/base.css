@@ -348,9 +348,265 @@ h3 {
   cursor: not-allowed;
 }
 
+.admin-dashboard {
+  width: min(100%, 1080px);
+}
+
+.admin-queue-list {
+  display: grid;
+  gap: 18px;
+}
+
+.admin-queue-card,
+.live-queue {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfdff;
+}
+
+.queue-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.queue-card-header h3,
+.queue-card-header p {
+  margin: 0;
+}
+
+.queue-card-header p,
+.queue-empty,
+.queue-delay-note,
+.privacy-note {
+  color: var(--muted);
+}
+
+.queue-token-list {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queue-token-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: white;
+}
+
+.queue-token-row > strong {
+  min-width: 78px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status-waiting {
+  color: #854d0e;
+  background: #fef9c3;
+}
+
+.status-called {
+  color: #1d4ed8;
+  background: #dbeafe;
+}
+
+.status-in-consultation {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.status-completed {
+  color: #475569;
+  background: #e2e8f0;
+}
+
+.status-skipped {
+  color: #9a3412;
+  background: #ffedd5;
+}
+
+.queue-token-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.queue-token-actions .button {
+  min-height: 36px;
+  padding: 0 11px;
+  font-size: 0.82rem;
+}
+
+.my-token-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 17px;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  background: #eff6ff;
+}
+
+.token-caption,
+.now-consulting-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.my-token-number {
+  color: var(--blue-dark);
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.my-token-panel p,
+.live-queue p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.live-queue {
+  width: 100%;
+  margin-top: 5px;
+  padding: 16px;
+}
+
+.live-queue h4 {
+  margin: 0 0 14px;
+  font-size: 1rem;
+}
+
+.current-token-number {
+  display: block;
+  margin: 3px 0 8px;
+  color: #166534;
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-delay-note {
+  margin-bottom: 12px !important;
+  font-size: 0.88rem;
+}
+
+.customer-token-list {
+  margin-top: 14px;
+}
+
+.your-token-label {
+  color: var(--blue-dark);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.customer-token-list .queue-status {
+  margin-left: auto;
+}
+
+.privacy-note {
+  margin-top: 14px !important;
+  font-size: 0.78rem;
+}
+
+@media (max-width: 640px) {
+  .dashboard-card {
+    padding: 22px;
+  }
+
+  .queue-card-header,
+  .queue-token-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .queue-token-actions {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .customer-token-list .queue-status {
+    margin-left: 0;
+  }
+}
+
 .service-coming-soon {
   color: var(--muted);
   font-size: 0.82rem;
+}
+
+.current-token-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 16px;
+}
+
+.current-token-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfdff;
+}
+
+.current-token-card h3,
+.current-token-card p {
+  margin: 0;
+}
+
+.current-token-card > p {
+  color: var(--muted);
+}
+
+.current-token-heading {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.current-token-heading > div {
+  display: grid;
+  gap: 5px;
+}
+
+.current-token-card .button {
+  margin-top: 8px;
+}
+
+.token-history-table {
+  margin-top: 8px;
 }
 
 .admin-dashboard h2 {
