@@ -6,10 +6,10 @@ const queueCounterSchema = new mongoose.Schema({
     ref: "Service",
     required: true,
   },
-  dateKey: { type: String, required: true },
+  queueDate: { type: String, required: true },
   sequence: { type: Number, default: 0 },
-});
+}, { autoIndex: false });
 
-queueCounterSchema.index({ serviceId: 1, dateKey: 1 }, { unique: true });
+queueCounterSchema.index({ serviceId: 1, queueDate: 1 }, { unique: true });
 
 module.exports = mongoose.model("QueueCounter", queueCounterSchema);

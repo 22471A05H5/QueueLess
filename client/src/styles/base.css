@@ -493,6 +493,11 @@ h3 {
   background: #ffedd5;
 }
 
+.status-expired {
+  color: #475569;
+  background: #f1f5f9;
+}
+
 .queue-token-actions {
   display: flex;
   flex-wrap: wrap;

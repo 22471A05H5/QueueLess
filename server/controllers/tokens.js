@@ -1,14 +1,12 @@
 const mongoose = require("mongoose");
-const QueueCounter = require("../models/QueueCounter");
 const QueueToken = require("../models/QueueToken");
 const Service = require("../models/Service");
 const { formatTokenNumber } = require("./queue");
+const { getNextSequence } = require("../utils/dailyCounter");
+const { getIndiaDate } = require("../utils/indiaDate");
+const { expirePreviousDayTokens } = require("../utils/queueLifecycle");
 
 const activeStatuses = ["Waiting", "Called", "In Consultation"];
-
-function todayKey() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function isCustomer(req, res) {
   if (req.user.role === "customer") return true;
@@ -41,24 +39,23 @@ async function createCustomerToken(req, res, next) {
       return res.status(404).json({ message: "Active service not found." });
     }
 
+    const queueDate = getIndiaDate();
+    await expirePreviousDayTokens(queueDate);
     const existingToken = await QueueToken.findOne({
       serviceId: service._id,
       userId: req.user._id,
+      queueDate,
       status: { $in: activeStatuses },
     });
     if (existingToken) {
       return res.status(409).json({ message: "You already have an active token for this service." });
     }
 
-    const counter = await QueueCounter.findOneAndUpdate(
-      { serviceId: service._id, dateKey: "all" },
-      { $inc: { sequence: 1 } },
-      { new: true, upsert: true, setDefaultsOnInsert: true },
-    );
+    const counter = await getNextSequence(service._id, queueDate);
     const token = await QueueToken.create({
       serviceId: service._id,
       userId: req.user._id,
-      dateKey: new Date().toISOString().slice(0, 10),
+      queueDate,
       sequence: counter.sequence,
       tokenNumber: formatTokenNumber(service.serviceName, counter.sequence),
       status: "Waiting",
@@ -76,8 +73,11 @@ async function createCustomerToken(req, res, next) {
 async function getCurrentCustomerTokens(req, res, next) {
   if (!isCustomer(req, res)) return;
   try {
+    const queueDate = getIndiaDate();
+    await expirePreviousDayTokens(queueDate);
     const tokens = await QueueToken.find({
       userId: req.user._id,
+      queueDate,
       status: { $in: activeStatuses },
     })
       .sort({ createdAt: -1 })
@@ -86,18 +86,18 @@ async function getCurrentCustomerTokens(req, res, next) {
     const currentTokens = await Promise.all(tokens.map(async (token) => {
       const service = token.serviceId;
       if (!service) return null;
-      const dateKey = token.dateKey || todayKey();
+      const dateKey = token.queueDate;
 
       const [peopleAhead, servingToken] = await Promise.all([
         QueueToken.countDocuments({
           serviceId: service._id,
-          dateKey,
+          queueDate: dateKey,
           status: "Waiting",
           sequence: { $lt: token.sequence },
         }),
         QueueToken.findOne({
           serviceId: service._id,
-          dateKey,
+          queueDate: dateKey,
           status: { $in: ["Called", "In Consultation"] },
         }).select("tokenNumber"),
       ]);
@@ -119,9 +119,10 @@ async function getCurrentCustomerTokens(req, res, next) {
 async function getCustomerTokenHistory(req, res, next) {
   if (!isCustomer(req, res)) return;
   try {
+    await expirePreviousDayTokens();
     const tokens = await QueueToken.find({
       userId: req.user._id,
-      status: { $in: ["Completed", "Skipped", "Cancelled"] },
+      status: { $in: ["Completed", "Skipped", "Cancelled", "Expired"] },
     })
       .sort({ createdAt: -1 })
       .populate("serviceId", "serviceName location");
@@ -140,9 +141,12 @@ async function cancelCustomerToken(req, res, next) {
   }
 
   try {
+    const queueDate = getIndiaDate();
+    await expirePreviousDayTokens(queueDate);
     const existingToken = await QueueToken.findOne({
       _id: req.params.id,
       userId: req.user._id,
+      queueDate,
     });
     if (!existingToken) return res.status(404).json({ message: "Token not found." });
     if (existingToken.status !== "Waiting") {
@@ -150,7 +154,7 @@ async function cancelCustomerToken(req, res, next) {
     }
 
     const token = await QueueToken.findOneAndUpdate(
-      { _id: req.params.id, userId: req.user._id, status: "Waiting" },
+      { _id: req.params.id, userId: req.user._id, queueDate, status: "Waiting" },
       { $set: { status: "Cancelled" } },
       { new: true },
     ).populate("serviceId", "serviceName location");

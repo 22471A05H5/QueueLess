@@ -6,7 +6,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "check": "node --check index.js && node --check models/User.js && node --check models/Service.js && node --check models/QueueToken.js && node --check models/QueueCounter.js && node --check middleware/auth.js && node --check routes/auth.js && node --check routes/dashboard.js && node --check routes/services.js && node --check routes/tokens.js && node --check controllers/queue.js && node --check controllers/tokens.js && node --check utils/authValidation.js && node --check utils/tokenMigration.js",
+    "check": "node --check index.js && node --check models/User.js && node --check models/Service.js && node --check models/QueueToken.js && node --check models/QueueCounter.js && node --check middleware/auth.js && node --check routes/auth.js && node --check routes/dashboard.js && node --check routes/services.js && node --check routes/tokens.js && node --check controllers/queue.js && node --check controllers/tokens.js && node --check utils/authValidation.js && node --check utils/indiaDate.js && node --check utils/dailyCounter.js && node --check utils/queueLifecycle.js && node --check utils/tokenMigration.js && node --check scripts/migrateTokens.js && node --check tests/queue.test.js && node --check tests/tokens.test.js",
+    "migrate:tokens": "node scripts/migrateTokens.js",
     "test": "node --test"
   },
   "dependencies": {
