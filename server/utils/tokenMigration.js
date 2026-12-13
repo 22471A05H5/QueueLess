@@ -1,114 +1,216 @@
-const ACTIVE_STATUSES = ["Waiting", "Called", "In Consultation"];
 
-function tokenPrefix(tokenNumber) {
-  const parts = String(tokenNumber || "Q-000").split("-");
-  return parts.length > 1 ? parts.slice(0, -1).join("-") : "Q";
+const { getIndiaDate } = require("./indiaDate");
+
+const TOKEN_COLLECTION = "queuetokens";
+const COUNTER_COLLECTION = "queuecounters";
+
+function sameIndexKeys(indexKeys, expectedKeys) {
+  const keys = Object.entries(indexKeys || {});
+
+  return (
+    keys.length === expectedKeys.length &&
+    expectedKeys.every(([key, value]) => indexKeys[key] === value)
+  );
 }
 
-async function migrateTokenNumbers(connection) {
-  const tokens = connection.collection("queuetokens");
-  const counters = connection.collection("queuecounters");
-  const migrations = connection.collection("queuelessmigrations");
-  const migrationId = "service-token-numbers-v1";
+async function ensureCollection(db, name) {
+  const exists = await db
+    .listCollections({ name }, { nameOnly: true })
+    .hasNext();
 
-  if (await migrations.findOne({ _id: migrationId })) return;
-
-  const duplicateActive = await tokens.aggregate([
-    { $match: { status: { $in: ACTIVE_STATUSES } } },
-    { $group: { _id: { serviceId: "$serviceId", userId: "$userId" }, count: { $sum: 1 } } },
-    { $match: { count: { $gt: 1 } } },
-    { $limit: 1 },
-  ]).toArray();
-  if (duplicateActive.length > 0) {
-    throw new Error(
-      "Token migration found customers with multiple active tokens for one service. Resolve those records before restarting the server.",
-    );
+  if (!exists) {
+    await db.createCollection(name);
   }
+}
 
-  const indexList = await tokens.indexes().catch((error) => {
-    if (error.codeName === "NamespaceNotFound") return [];
-    throw error;
-  });
-  const obsoleteIndexNames = [
-    "serviceId_1_dateKey_1_userId_1",
-    "serviceId_1_dateKey_1_sequence_1",
-  ];
-  for (const index of indexList) {
-    if (obsoleteIndexNames.includes(index.name)) {
-      await tokens.dropIndex(index.name);
+async function migrateTokenNumbers(db) {
+  await ensureCollection(db, TOKEN_COLLECTION);
+  await ensureCollection(db, COUNTER_COLLECTION);
+
+  const tokens = db.collection(TOKEN_COLLECTION);
+  const counters = db.collection(COUNTER_COLLECTION);
+
+  // Remove only the obsolete unique counter index using dateKey.
+  // The current application uses queueDate.
+  if (
+    typeof counters.indexes === "function" &&
+    typeof counters.dropIndex === "function"
+  ) {
+    const existingCounterIndexes = await counters.indexes();
+
+    for (const index of existingCounterIndexes) {
+      const isObsoleteDateKeyIndex =
+        index.unique &&
+        sameIndexKeys(index.key, [
+          ["serviceId", 1],
+          ["dateKey", 1],
+        ]);
+
+      if (isObsoleteDateKeyIndex) {
+        await counters.dropIndex(index.name);
+        console.log(`Removed obsolete counter index: ${index.name}`);
+      }
     }
   }
 
-  const allTokens = await tokens.find({}).sort({ serviceId: 1, createdAt: 1, _id: 1 }).toArray();
-  const byService = new Map();
+  const allTokens = await tokens
+    .find({})
+    .sort({ serviceId: 1, createdAt: 1, _id: 1 })
+    .toArray();
+
+  const queueCounters = new Map();
+  const dateUpdates = [];
+
   for (const token of allTokens) {
-    const serviceId = String(token.serviceId);
-    if (!byService.has(serviceId)) byService.set(serviceId, []);
-    byService.get(serviceId).push(token);
-  }
+    if (!token.queueDate) {
+      if (
+        !token.createdAt ||
+        Number.isNaN(new Date(token.createdAt).getTime())
+      ) {
+        throw new Error(
+          `Token ${token._id} has no valid createdAt date; queueDate cannot be migrated.`
+        );
+      }
 
-  const highestByService = new Map();
-  for (const [serviceId, serviceTokens] of byService) {
-    highestByService.set(
-      serviceId,
-      serviceTokens.reduce((highest, token) => Math.max(highest, Number(token.sequence) || 0), 0),
-    );
-  }
+      token.queueDate = getIndiaDate(token.createdAt);
 
-  const updates = [];
-  for (const [serviceId, serviceTokens] of byService) {
-    const reservedNumbers = new Set(serviceTokens.map((token) => token.tokenNumber));
-    const usedNumbers = new Set();
-    const usedSequences = new Set();
-    let nextSequence = highestByService.get(serviceId);
-
-    for (const token of serviceTokens) {
-      const duplicateNumber = usedNumbers.has(token.tokenNumber);
-      const duplicateSequence = usedSequences.has(Number(token.sequence));
-      usedNumbers.add(token.tokenNumber);
-      usedSequences.add(Number(token.sequence));
-
-      if (!duplicateNumber && !duplicateSequence) continue;
-
-      let candidateNumber;
-      do {
-        nextSequence += 1;
-        candidateNumber = `${tokenPrefix(token.tokenNumber)}-${String(nextSequence).padStart(3, "0")}`;
-      } while (reservedNumbers.has(candidateNumber) || usedNumbers.has(candidateNumber) || usedSequences.has(nextSequence));
-
-      updates.push({
+      dateUpdates.push({
         updateOne: {
-          filter: { _id: token._id },
-          update: { $set: { sequence: nextSequence, tokenNumber: candidateNumber } },
+          filter: {
+            _id: token._id,
+            $or: [
+              { queueDate: { $exists: false } },
+              { queueDate: null },
+              { queueDate: "" },
+            ],
+          },
+          update: {
+            $set: { queueDate: token.queueDate },
+          },
         },
       });
-      usedNumbers.add(candidateNumber);
-      usedSequences.add(nextSequence);
-      highestByService.set(serviceId, nextSequence);
+    } else if (!/^\d{4}-\d{2}-\d{2}$/.test(token.queueDate)) {
+      throw new Error(
+        `Token ${token._id} has an invalid queueDate; expected YYYY-MM-DD.`
+      );
+    }
+
+    const sequence = Number(token.sequence);
+
+    if (!Number.isFinite(sequence)) {
+      throw new Error(
+        `Token ${token._id} has an invalid sequence; its daily counter cannot be seeded.`
+      );
+    }
+
+    const counterKey = `${token.serviceId}:${token.queueDate}`;
+    const currentCounter = queueCounters.get(counterKey);
+
+    if (!currentCounter || sequence > currentCounter.sequence) {
+      queueCounters.set(counterKey, {
+        serviceId: token.serviceId,
+        queueDate: token.queueDate,
+        sequence,
+      });
     }
   }
 
-  if (updates.length > 0) await tokens.bulkWrite(updates);
+  // Update historical tokens without deleting any records.
+  if (dateUpdates.length > 0) {
+    await tokens.bulkWrite(dateUpdates);
+  }
 
-  for (const [serviceId, sequence] of highestByService) {
+  // Seed one counter for each service and India calendar date.
+  for (const counter of queueCounters.values()) {
     await counters.updateOne(
-      { serviceId: allTokens.find((token) => String(token.serviceId) === serviceId).serviceId, dateKey: "all" },
-      { $max: { sequence } },
-      { upsert: true },
+      {
+        serviceId: counter.serviceId,
+        queueDate: counter.queueDate,
+      },
+      {
+        $max: { sequence: counter.sequence },
+      },
+      { upsert: true }
     );
   }
 
-  await tokens.createIndex({ serviceId: 1, sequence: 1 }, { unique: true });
-  await tokens.createIndex({ serviceId: 1, tokenNumber: 1 }, { unique: true });
-  await tokens.createIndex(
+  const obsoleteCounters = await counters.deleteMany({
+    $or: [
+      { queueDate: { $exists: false } },
+      { queueDate: null },
+      { queueDate: "" },
+    ],
+  });
+  if (obsoleteCounters.deletedCount > 0) {
+    console.log(`Removed obsolete counters without queueDate: ${obsoleteCounters.deletedCount}`);
+  }
+
+  // Remove obsolete token indexes that do not include queueDate.
+  const existingTokenIndexes = await tokens.indexes();
+
+  const obsoleteKeys = [
+    { serviceId: 1, sequence: 1 },
+    { serviceId: 1, tokenNumber: 1 },
     { serviceId: 1, userId: 1 },
-    {
-      name: "serviceId_1_userId_1_active",
-      unique: true,
-      partialFilterExpression: { status: { $in: ACTIVE_STATUSES } },
-    },
+  ];
+
+  for (const index of existingTokenIndexes) {
+    const isObsoleteUniqueIndex =
+      index.unique &&
+      (
+        Object.prototype.hasOwnProperty.call(index.key || {}, "dateKey") ||
+        obsoleteKeys.some((keys) =>
+          sameIndexKeys(index.key, Object.entries(keys))
+        )
+      );
+
+    if (isObsoleteUniqueIndex) {
+      await tokens.dropIndex(index.name);
+      console.log(`Removed obsolete token index: ${index.name}`);
+    }
+  }
+
+  // Daily sequence uniqueness per service.
+  await tokens.createIndex(
+    { serviceId: 1, queueDate: 1, sequence: 1 },
+    { unique: true }
   );
-  await migrations.insertOne({ _id: migrationId, completedAt: new Date() });
+
+  // Daily token number uniqueness per service.
+  await tokens.createIndex(
+    { serviceId: 1, queueDate: 1, tokenNumber: 1 },
+    { unique: true }
+  );
+
+  // One active token per patient, service and date.
+  await tokens.createIndex(
+    { serviceId: 1, queueDate: 1, userId: 1 },
+    {
+      name: "serviceId_1_queueDate_1_userId_1_active",
+      unique: true,
+      partialFilterExpression: {
+        status: { $in: ["Waiting", "Called", "In Consultation"] },
+      },
+    }
+  );
+
+  // Only one currently called or consulting token per service and date.
+  await tokens.createIndex(
+    { serviceId: 1, queueDate: 1 },
+    {
+      name: "serviceId_1_queueDate_1_called_active",
+      unique: true,
+      partialFilterExpression: {
+        status: { $in: ["Called", "In Consultation"] },
+      },
+    }
+  );
+
+  // One daily counter per service.
+  await counters.createIndex(
+    { serviceId: 1, queueDate: 1 },
+    { unique: true }
+  );
 }
 
 module.exports = { migrateTokenNumbers };

@@ -94,14 +94,14 @@ function CustomerServices() {
                 <p>{service.location}</p>
                 <button
                   className="button button-primary"
-                  disabled={hasActiveToken || workingServiceId === service._id}
+                  disabled={hasActiveToken || workingServiceId !== null}
                   onClick={() => getToken(service)}
                   type="button"
                 >
                   {hasActiveToken
                     ? "Token active"
                     : workingServiceId === service._id
-                      ? "Getting token..."
+                      ? "Generating..."
                       : "Get Token"}
                 </button>
               </article>

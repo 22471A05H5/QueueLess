@@ -227,6 +227,16 @@ Queue actions include `call-next`, `start`, `complete`, `skip`, and `recall`, wh
 8. The administrator updates the patient's status as the service progresses.
 9. The queue moves forward as patients are served.
 
+## Daily Token Data Migration
+
+Before deploying the daily queue changes to a database with existing tokens:
+
+1. Back up the database and stop the running QueueLess server instances so they do not compete with the migration.
+2. From the repository root, run `npm --prefix server run migrate:tokens` once using the server's configured MongoDB connection.
+3. In MongoDB Atlas, verify that tokens have a `queueDate` in `YYYY-MM-DD` format and that the daily token and counter indexes exist before restarting the application.
+
+The migration fills only missing `queueDate` values from each token's original `createdAt` in the `Asia/Kolkata` time zone. It preserves token numbers, sequence values, users, services, statuses, and creation times; it does not delete or renumber token history. It seeds daily counters from existing tokens and replaces only the legacy unique indexes that conflict with numbering per day. It is safe to rerun, and index or data conflicts are reported instead of ignored. Do not start the application against the database until the migration completes successfully.
+
 ## Testing
 
 The following scenarios are used to test the application:

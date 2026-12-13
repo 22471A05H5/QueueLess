@@ -3,6 +3,13 @@ const path = require("path");
 
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
+const dns = require("node:dns");
+
+// Use public DNS only when enabled in local development.
+if (process.env.USE_PUBLIC_DNS === "true") {
+  dns.setServers(["8.8.8.8", "1.1.1.1"]);
+}
+
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
@@ -16,7 +23,7 @@ const { migrateTokenNumbers } = require("./utils/tokenMigration");
 const app = express();
 const port = process.env.PORT || 5000;
 
-// Allow local development and the deployed frontend.
+// Allow local development and deployed frontend.
 const allowedOrigins = [
   "http://localhost:5173",
   process.env.CLIENT_URL,

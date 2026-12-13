@@ -8,6 +8,7 @@ const QueueToken = require("../models/QueueToken");
 const Service = require("../models/Service");
 const User = require("../models/User");
 const tokenRoutes = require("../routes/tokens");
+const { getIndiaDate } = require("../utils/indiaDate");
 const { migrateTokenNumbers } = require("../utils/tokenMigration");
 
 test("customer token APIs enforce ownership, status, queue positions and privacy", async () => {
@@ -21,6 +22,7 @@ test("customer token APIs enforce ownership, status, queue positions and privacy
     tokenFind: QueueToken.find,
     tokenCreate: QueueToken.create,
     tokenCountDocuments: QueueToken.countDocuments,
+    tokenUpdateMany: QueueToken.updateMany,
   };
   const serviceId = new mongoose.Types.ObjectId().toString();
   const service = {
@@ -84,11 +86,17 @@ test("customer token APIs enforce ownership, status, queue positions and privacy
     },
   });
   QueueToken.countDocuments = async (filter) => records.filter((record) => matches(record, filter)).length;
+  QueueToken.updateMany = async (filter, update) => {
+    const updated = records.filter((record) => matches(record, filter));
+    for (const record of updated) Object.assign(record, update.$set);
+    return { modifiedCount: updated.length };
+  };
   QueueToken.create = async (values) => {
     createCalls += 1;
     if (records.some((record) =>
       String(record.serviceId) === String(values.serviceId)
       && String(record.userId) === String(values.userId)
+      && String(record.queueDate) === String(values.queueDate)
       && ["Waiting", "Called", "In Consultation"].includes(record.status))) {
       const error = new Error("duplicate active token");
       error.code = 11000;
@@ -183,6 +191,20 @@ test("customer token APIs enforce ownership, status, queue positions and privacy
     assert.equal(historyA.data.tokens[0].status, "Cancelled");
     assert.equal(historyA.data.tokens[0].service.serviceName, "General Consultation");
 
+    records.push({
+      _id: new mongoose.Types.ObjectId().toString(),
+      serviceId,
+      userId: "patient-a",
+      queueDate: "2020-01-01",
+      sequence: 3,
+      tokenNumber: "GC-003",
+      status: "Waiting",
+      createdAt: new Date("2020-01-01T00:00:00.000Z"),
+    });
+    const historyAfterExpiry = await request("patient-a", "/my/history");
+    const expiredToken = historyAfterExpiry.data.tokens.find((item) => item.tokenNumber === "GC-003");
+    assert.equal(expiredToken.status, "Expired");
+
     const token = records.find((item) => String(item._id) === second.data.token.id);
     token.status = "Called";
     const calledCancel = await request("patient-b", `/${token._id}/cancel`, "PATCH");
@@ -218,28 +240,38 @@ test("customer token APIs enforce ownership, status, queue positions and privacy
     QueueToken.find = originals.tokenFind;
     QueueToken.create = originals.tokenCreate;
     QueueToken.countDocuments = originals.tokenCountDocuments;
+    QueueToken.updateMany = originals.tokenUpdateMany;
   }
 });
 
-test("token migration renumbers only historical duplicates and advances counters", async () => {
+test("token migration preserves records, derives India dates and seeds daily counters", async () => {
   const serviceId = new mongoose.Types.ObjectId();
   const documents = [
-    { _id: "old", serviceId, userId: "one", sequence: 1, tokenNumber: "GC-001", status: "Completed", createdAt: new Date("2026-01-01") },
-    { _id: "duplicate", serviceId, userId: "two", sequence: 1, tokenNumber: "GC-001", status: "Cancelled", createdAt: new Date("2026-01-02") },
-    { _id: "later", serviceId, userId: "three", sequence: 2, tokenNumber: "GC-002", status: "Waiting", createdAt: new Date("2026-01-03") },
+    { _id: "old", serviceId, userId: "one", sequence: 1, tokenNumber: "GC-001", status: "Completed", createdAt: new Date("2026-01-01T19:00:00.000Z") },
+    { _id: "next-day", serviceId, userId: "two", sequence: 1, tokenNumber: "GC-001", status: "Waiting", createdAt: new Date("2026-01-02T19:00:00.000Z") },
   ];
   const writtenUpdates = [];
   const createdIndexes = [];
+  const createdCounterIndexes = [];
+  const droppedIndexes = [];
+  const deletedCounters = [];
+  const deletedCounterCounts = [];
   const counterUpdates = [];
-  const migrations = new Set();
+  const existingIndexes = [
+    { name: "_id_", key: { _id: 1 } },
+    { name: "serviceId_1_dateKey_1_userId_1", key: { serviceId: 1, dateKey: 1, userId: 1 }, unique: true },
+    { name: "legacy_sequence", key: { serviceId: 1, sequence: 1 }, unique: true },
+    { name: "legacy_token_number", key: { serviceId: 1, tokenNumber: 1 }, unique: true },
+    { name: "legacy_active_user", key: { serviceId: 1, userId: 1 }, unique: true },
+  ];
+  const obsoleteCounterRecords = [{ serviceId, dateKey: "all", sequence: 2 }];
   const tokenCollection = {
-    aggregate: () => ({ toArray: async () => [] }),
-    indexes: async () => [
-      { name: "_id_" },
-      { name: "serviceId_1_dateKey_1_userId_1" },
-      { name: "serviceId_1_dateKey_1_sequence_1" },
-    ],
-    dropIndex: async () => {},
+    indexes: async () => existingIndexes,
+    dropIndex: async (name) => {
+      droppedIndexes.push(name);
+      const index = existingIndexes.findIndex((item) => item.name === name);
+      if (index >= 0) existingIndexes.splice(index, 1);
+    },
     find: () => ({
       sort: () => ({ toArray: async () => documents }),
     }),
@@ -252,53 +284,95 @@ test("token migration renumbers only historical duplicates and advances counters
     },
     createIndex: async (keys, options) => {
       createdIndexes.push({ keys, options });
+      existingIndexes.push({
+        name: options.name || Object.keys(keys).map((key) => `${key}_1`).join("_"),
+        key: keys,
+        unique: options.unique,
+      });
     },
   };
   const connection = {
+    listCollections: () => ({ hasNext: async () => true }),
+    createCollection: async () => {},
     collection(name) {
       if (name === "queuetokens") return tokenCollection;
       if (name === "queuecounters") {
-        return { updateOne: async (filter, update, options) => counterUpdates.push({ filter, update, options }) };
+        return {
+          updateOne: async (filter, update, options) => counterUpdates.push({ filter, update, options }),
+          deleteMany: async (filter) => {
+            deletedCounters.push(filter);
+            const deletedCount = obsoleteCounterRecords.length;
+            obsoleteCounterRecords.length = 0;
+            deletedCounterCounts.push(deletedCount);
+            return { deletedCount };
+          },
+          createIndex: async (keys, options) => createdCounterIndexes.push({ keys, options }),
+        };
       }
-      return {
-        findOne: async ({ _id }) => (migrations.has(_id) ? { _id } : null),
-        insertOne: async (document) => migrations.add(document._id),
-      };
+      throw new Error(`Unexpected collection: ${name}`);
     },
   };
 
   await migrateTokenNumbers(connection);
+  await migrateTokenNumbers(connection);
 
-  assert.equal(writtenUpdates.length, 1);
-  assert.equal(documents[0].tokenNumber, "GC-001");
-  assert.equal(documents[1].tokenNumber, "GC-003");
-  assert.equal(documents[1].sequence, 3);
-  assert.equal(documents[1].status, "Cancelled");
-  assert.equal(documents[2].tokenNumber, "GC-002");
-  assert.equal(counterUpdates[0].update.$max.sequence, 3);
-  assert.equal(createdIndexes.length, 3);
-  assert.ok(migrations.has("service-token-numbers-v1"));
+  assert.equal(writtenUpdates.length, 2);
+  assert.equal(documents[0].queueDate, "2026-01-02");
+  assert.equal(documents[1].queueDate, "2026-01-03");
+  assert.deepEqual(documents.map(({ userId, tokenNumber, status, sequence }) =>
+    ({ userId, tokenNumber, status, sequence })), [
+    { userId: "one", tokenNumber: "GC-001", status: "Completed", sequence: 1 },
+    { userId: "two", tokenNumber: "GC-001", status: "Waiting", sequence: 1 },
+  ]);
+  assert.equal(counterUpdates.length, 4);
+  assert.ok(counterUpdates.every((item) => item.update.$max.sequence === 1));
+  assert.deepEqual(droppedIndexes.sort(), [
+    "legacy_active_user",
+    "legacy_sequence",
+    "legacy_token_number",
+    "serviceId_1_dateKey_1_userId_1",
+  ]);
+  assert.equal(deletedCounters.length, 2);
+  assert.deepEqual(deletedCounterCounts, [1, 0]);
+  assert.ok(createdIndexes.some(({ keys, options }) =>
+    keys.serviceId === 1 && keys.queueDate === 1 && keys.tokenNumber === 1 && options.unique));
+  assert.ok(createdIndexes.some(({ keys, options }) =>
+    keys.serviceId === 1 && keys.queueDate === 1 && options.unique));
+  assert.equal(createdCounterIndexes.length, 2);
 });
 
-test("QueueToken schema allows cancellation and enforces per-service uniqueness indexes", () => {
+test("India date helper handles the local midnight boundary", () => {
+  assert.equal(getIndiaDate(new Date("2026-12-12T18:29:59.000Z")), "2026-12-12");
+  assert.equal(getIndiaDate(new Date("2026-12-12T18:30:00.000Z")), "2026-12-13");
+  assert.equal(getIndiaDate(new Date("2026-12-12T19:00:00.000Z")), "2026-12-13");
+});
+
+test("QueueToken schema allows Expired and has daily uniqueness indexes", () => {
   const token = new QueueToken({
     serviceId: new mongoose.Types.ObjectId(),
     userId: new mongoose.Types.ObjectId(),
-    dateKey: "2026-12-12",
+    queueDate: "2026-12-12",
     sequence: 1,
     tokenNumber: "Q-001",
-    status: "Cancelled",
+    status: "Expired",
   });
   assert.equal(token.validateSync(), undefined);
 
   const indexes = QueueToken.schema.indexes();
   assert.ok(indexes.some(([keys, options]) =>
-    keys.serviceId === 1 && keys.sequence === 1 && options.unique));
+    keys.serviceId === 1 && keys.queueDate === 1 && keys.sequence === 1 && options.unique));
   assert.ok(indexes.some(([keys, options]) =>
-    keys.serviceId === 1 && keys.tokenNumber === 1 && options.unique));
+    keys.serviceId === 1 && keys.queueDate === 1 && keys.tokenNumber === 1 && options.unique));
   assert.ok(indexes.some(([keys, options]) =>
     keys.serviceId === 1
+      && keys.queueDate === 1
       && keys.userId === 1
       && options.unique
       && options.partialFilterExpression.status.$in.includes("Waiting")));
+  assert.ok(indexes.some(([keys, options]) =>
+    keys.serviceId === 1
+      && keys.queueDate === 1
+      && options.unique
+      && options.partialFilterExpression
+      && options.partialFilterExpression.status.$in.includes("Called")));
 });
